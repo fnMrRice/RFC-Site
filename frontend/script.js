@@ -335,7 +335,7 @@
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             translateCheck.checked = !translateCheck.checked;
-            form.dispatchEvent(new Event("submit"));
+            form.requestSubmit();
         }
     });
 
