@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RFC 标准查询与翻译</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📄 RFC 标准查询与翻译</h1>
+            <p class="subtitle">查询 Internet 标准文档，支持 AI 翻译为中文</p>
+        </header>
+
+        <form id="rfc-form">
+            <div class="input-group">
+                <label for="rfc-number">RFC 编号</label>
+                <div class="input-row">
+                    <input
+                        type="text"
+                        id="rfc-number"
+                        name="rfc-number"
+                        required
+                        placeholder="如 2616, 791, 5322"
+                        autofocus
+                        pattern="[0-9]+"
+                        title="请输入数字编号"
+                    >
+                    <button type="submit" id="submit-btn">🔍 查询</button>
+                </div>
+            </div>
+
+            <label class="checkbox-label">
+                <input type="checkbox" id="translate" name="translate">
+                <span class="checkbox-custom"></span>
+                🌐 翻译为中文（使用 AI）
+            </label>
+        </form>
+
+        <!-- 加载状态 -->
+        <div id="loading" class="loading hidden">
+            <div class="spinner"></div>
+            <span id="loading-text">正在查询...</span>
+        </div>
+
+        <!-- 结果区域 -->
+        <div id="result" class="hidden">
+            <div class="result-header">
+                <h2 id="result-title">RFC <span id="result-number"></span></h2>
+                <div class="result-actions">
+                    <button id="copy-btn" class="icon-btn" title="复制内容">📋 复制</button>
+                    <button id="download-btn" class="icon-btn" title="下载为文件">⬇️ 下载</button>
+                    <button id="clear-btn" class="icon-btn" title="清除">🗑️ 清除</button>
+                </div>
+            </div>
+            <pre id="rfc-content"><code></code></pre>
+        </div>
+
+        <!-- 错误提示 -->
+        <div id="error" class="error hidden">
+            <span id="error-message"></span>
+        </div>
+
+        <!-- 使用提示 -->
+        <div id="placeholder" class="placeholder">
+            <div class="placeholder-icon">📖</div>
+            <p>输入 RFC 编号开始查询</p>
+            <p class="placeholder-hint">例如：2616（HTTP/1.1）、791（IP）、5322（Email）</p>
+        </div>
+
+        <footer>
+            <p>数据来源: <a href="https://www.rfc-editor.org/" target="_blank">RFC Editor</a></p>
+        </footer>
+    </div>
+
+    <!-- Toast 通知 -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="script.js"></script>
+</body>
+</html>

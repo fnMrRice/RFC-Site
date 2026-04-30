@@ -1,0 +1,9 @@
+# === 核心 ===
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+
+# === 网络请求 ===
+requests>=2.31.0,<3.0.0
+
+# === AI 翻译（同时支持 OpenAI 和 DeepSeek） ===
+openai>=1.0.0,<2.0.0

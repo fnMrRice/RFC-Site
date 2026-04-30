@@ -1,0 +1,27 @@
+# ============================================
+# RFC-Site Docker Compose
+# ============================================
+# 使用方式:
+#   1. 复制 .env.example 为 .env 并配置
+#   2. docker compose up -d
+# ============================================
+
+services:
+  rfc-site:
+    build: .
+    container_name: rfc-site
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - .env
+    volumes:
+      - rfc-data:/app/data/db/rfc_site.sqlite3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  rfc-data:
