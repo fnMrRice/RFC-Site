@@ -14,6 +14,13 @@ def test_rfc_7233():
     d = json.loads(urllib.request.urlopen(f"{BASE}/7233").read())
 
     assert "content" in d, "缺失 content"
+    # 新分页参数: 应返回 total_pages + page_content
+    assert "total_pages" in d, "缺失 total_pages"
+    assert "page_content" in d, "缺失 page_content"
+    assert "page_index" in d, "缺失 page_index"
+    assert d["total_pages"] == len(d["pages"]), "total_pages 应与 pages 长度一致"
+    assert d["page_index"] == 0, "默认 page_index 应为 0"
+
     assert "pages" in d, "缺失 pages"
     assert "toc" in d, "缺失 toc"
     assert "meta" in d, "缺失 meta"
@@ -68,11 +75,34 @@ def test_metadata():
     print(f"✅ 元数据: title={d['title'][:40]} obsoletes={meta['obsoletes']}")
 
 
+def test_page_parameter():
+    """测试 page 参数（按页获取 + 越界自动修正）"""
+    # 请求第0页
+    d = json.loads(urllib.request.urlopen(f"{BASE}/7233?page=0").read())
+    assert d["total_pages"] == 25, f"total_pages 应为 25, 实为 {d['total_pages']}"
+    assert d["page_index"] == 0
+    assert len(d["page_content"]) > 0
+    assert "page_auto_corrected" not in d
+
+    # 请求第24页（最后一页）
+    d = json.loads(urllib.request.urlopen(f"{BASE}/7233?page=24").read())
+    assert d["page_index"] == 24
+    assert "page_auto_corrected" not in d
+
+    # 越界: 请求第99页 → 自动转为首页
+    d = json.loads(urllib.request.urlopen(f"{BASE}/7233?page=99").read())
+    assert d["page_index"] == 0
+    assert d["page_auto_corrected"] is True
+
+    print(f"✅ page 参数测试: total_pages={d['total_pages']} 越界修正={d['page_auto_corrected']}")
+
+
 def run_all():
     test_rfc_7233()
     test_rfc_2616()
     test_rfc_not_found()
     test_metadata()
+    test_page_parameter()
     print("\n🎉 全部测试通过!")
 
 

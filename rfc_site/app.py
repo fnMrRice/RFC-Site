@@ -84,6 +84,7 @@ async def global_exception_handler(request, exc):
 def get_rfc(
     rfc_number: str,
     translate: bool = Query(False, description="是否翻译为中文"),
+    page: int = Query(-1, ge=-1, description="请求的页码（0-based），-1 表示返回所有页"),
     format: str = Query("json", description="返回格式: json 或 text"),
 ):
     """
@@ -91,6 +92,7 @@ def get_rfc(
 
     - **rfc_number**: RFC 编号，如 2616
     - **translate**: 是否翻译为中文
+    - **page**: 页码（0-based），指定后只返回该页内容，-1 返回所有 pages
     - **format**: 返回格式（json=完整信息含元数据, text=纯文本）
     """
     try:
@@ -98,6 +100,24 @@ def get_rfc(
 
         if format == "text":
             return PlainTextResponse(result["content"])
+
+        # 按页获取：只返回请求的那一页
+        pages = result.get("pages", [])
+        if page >= 0 and pages:
+            if page < len(pages):
+                result["page_content"] = pages[page]
+                result["page_index"] = page
+            else:
+                # 页不存在，自动转到首页
+                result["page_content"] = pages[0]
+                result["page_index"] = 0
+                result["page_auto_corrected"] = True
+            result["total_pages"] = len(pages)
+        elif pages:
+            # 前端初次请求，同时返回首页 + 总页数
+            result["page_content"] = pages[0]
+            result["page_index"] = 0
+            result["total_pages"] = len(pages)
 
         return result
 
