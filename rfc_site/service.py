@@ -19,7 +19,7 @@ def get_rfc_content(rfc_number: str, translate: bool = False):
         translate: 是否返回中文翻译
 
     返回:
-        dict: {"content": str, "meta": dict, ...}
+        dict: {"content": str, "meta": dict, "pages": [...], "toc": [...], ...}
     """
     rfc_number = rfc_number.strip().lstrip("rfcRFC ")
     if not rfc_number.isdigit():
@@ -36,6 +36,8 @@ def get_rfc_content(rfc_number: str, translate: bool = False):
             "rfc_number": rfc_number,
             "content": cached["content"],
             "meta": cached["meta"],
+            "pages": cached["pages"],
+            "toc": cached["toc"],
             "title": cached["title"],
             "status": cached["status"],
             "publication_date": cached["publication_date"],
@@ -60,19 +62,26 @@ def get_rfc_content(rfc_number: str, translate: bool = False):
 
         return result
 
-    # 2. 无缓存，联网获取（现在获取 HTML + 元数据）
+    # 2. 无缓存，联网获取
     logger.info("RFC %s 缓存未命中，正在联网获取", rfc_number)
     rfc_result = fetcher.fetch_rfc_html(rfc_number)
 
     if not rfc_result.content or not rfc_result.content.strip():
         raise Exception(f"获取 RFC {rfc_number} 内容为空")
 
-    # 保存到缓存（含元数据）
-    db.save_rfc(rfc_number, rfc_result.content, meta=rfc_result.meta)
+    # 保存到缓存（含分页和目录）
+    db.save_rfc(
+        rfc_number, rfc_result.content,
+        meta=rfc_result.meta,
+        pages=rfc_result.pages,
+        toc=rfc_result.toc,
+    )
 
     result = {
         "rfc_number": rfc_number,
         "content": rfc_result.content,
+        "pages": rfc_result.pages,
+        "toc": rfc_result.toc,
         "meta": rfc_result.meta.to_dict(),
         "title": rfc_result.meta.title,
         "status": rfc_result.meta.status,

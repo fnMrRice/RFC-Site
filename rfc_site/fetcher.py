@@ -70,6 +70,8 @@ class RfcResult:
         self.meta: RFCMetaData = RFCMetaData()
         self.content: str = ""  # 纯文本内容
         self.html: str = ""     # 原始 HTML
+        self.pages: list[str] = []   # 分页后的每页内容
+        self.toc: list[dict] = []    # 目录项: [{"label": "1. Introduction", "page": 4}, ...]
 
 
 def _parse_rfc_number_from_url(href: str) -> Optional[int]:
@@ -164,6 +166,140 @@ def _extract_meta_from_html(html: str) -> RFCMetaData:
     return meta
 
 
+def _extract_toc(all_pres: list) -> list[dict]:
+    """
+    从 pre 标签中提取目录项
+    目录可能跨越多页（如 RFC 2616 的目录在 pre[1]~pre[2]）。
+    每行格式如: "   1. Introduction ....................................................4"
+    
+    每个 <pre> = 1 页，PDF 页号 N → pages[N-1]（0-based）
+    返回: [{"label": "1. Introduction", "page": 4, "page_index": 3}, ...]
+    """
+    if len(all_pres) < 3:
+        return []
+
+    # 确定 TOC 起始页：包含 "Table of Contents" 的第一个 pre
+    toc_start = None
+    for idx, pre in enumerate(all_pres):
+        if 'Table of Contents' in pre.get_text():
+            toc_start = idx
+            break
+    if toc_start is None:
+        return []
+
+    # 收集所有 TOC 文本（跨页收集直到没有目录项格式的行为止）
+    toc_text_parts = []
+    for idx in range(toc_start, len(all_pres)):
+        text = all_pres[idx].get_text()
+        has_toc_item = bool(re.search(
+            r'(?:^\s*(?:\d+\.?)+\s+.*?)\.{3,}\s*\d+',
+            text, re.MULTILINE
+        ))
+        toc_text_parts.append(text)
+        if not has_toc_item and idx > toc_start:
+            break
+
+    toc_text = "\n".join(toc_text_parts)
+
+    toc_items = []
+    in_toc = False
+    for line in toc_text.split('\n'):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if 'Table of Contents' in stripped:
+            in_toc = True
+            continue
+        if not in_toc:
+            continue
+
+        # 匹配 "   N. Section Title ....................................................42"
+        m = re.match(r'^(\s*(?:\d+\.?)+\s+.*?)\.{3,}\s*(\d+)$', stripped)
+        if m:
+            label = m.group(1).rstrip()
+            page_num = int(m.group(2))
+            # PDF 页号 N → pages[N-1]
+            page_index = max(0, page_num - 1)
+            toc_items.append({"label": label, "page": page_num, "page_index": page_index})
+
+        # 匹配 Appendix / Index 等
+        elif re.match(r'^\s*(Appendix|Index|Contributors|Acknowledgements)', stripped, re.I):
+            m2 = re.search(r'\.{3,}\s*(\d+)$', stripped)
+            if m2:
+                label = stripped.rsplit('.', 1)[0].rstrip('. ')
+                page_num = int(m2.group(1))
+                page_index = max(0, page_num - 1)
+                toc_items.append({"label": label, "page": page_num, "page_index": page_index})
+
+    return toc_items
+
+
+def _clean_page_header_footer(txt: str, is_first_page: bool = False) -> str:
+    """
+    清理单页内容中的页眉和页脚。
+    
+    页眉: "RFC NNNN Title Date" 运行头
+    页脚: "Author, et al.             Status                    [Page N]"
+    
+         is_first_page: 第0页（元数据页）不做页眉清理
+    """
+    lines = txt.split('\n')
+    cleaned = []
+
+    # 页脚正则：匹配包含 [Page N] 的页脚行
+    footer_pattern = re.compile(r'\[Page\s+\d+\]')
+
+    for line in lines:
+        stripped = line.strip()
+
+        # --- 页眉清理（仅非首页） ---
+        if not is_first_page:
+            # "RFC NNNN  Title  Date" 运行头
+            if re.match(r'^RFC \s*\d+\s+\S', line) and len(stripped) < 80:
+                # 如果这一行是纯页眉（只有 RFC 编号、标题和日期），跳过
+                is_header = True
+                # 但保留包含 "Table of Contents" 的那一行（属于目录页）
+                if 'Table of Contents' in stripped:
+                    is_header = False
+                if is_header:
+                    continue
+
+        # --- 页脚清理 ---
+        if footer_pattern.search(stripped):
+            # 这行是 "[Page N]" 页脚行
+            continue
+
+        cleaned.append(line)
+
+    # 去掉首尾空行
+    while cleaned and cleaned[-1].strip() == '':
+        cleaned.pop()
+    while cleaned and cleaned[0].strip() == '':
+        cleaned.pop(0)
+
+    return "\n".join(cleaned)
+
+
+def _extract_pages(all_pres: list, toc: list[dict]) -> list[str]:
+    """
+    将 pre 标签分为多页。每个 <pre> = 1 页。
+    
+    第 0 页: 元数据头部（pre[0]，无 class）
+    第 1 页: 版权/目录等（pre[1] 起带 class="newpage"）
+    
+    每页独立清理页眉/页脚运行头。
+    """
+    pages = []
+    for i, pre in enumerate(all_pres):
+        txt = pre.get_text()
+        # 首页（pre[0] 元数据页）不做页眉清理
+        is_meta_page = (i == 0)
+        page_text = _clean_page_header_footer(txt, is_first_page=is_meta_page)
+        pages.append(page_text)
+
+    return pages
+
+
 def fetch_rfc_html(rfc_number: str) -> RfcResult:
     """
     获取 RFC 的 HTML 页面，提取元数据和纯文本内容
@@ -203,22 +339,33 @@ def fetch_rfc_html(rfc_number: str) -> RfcResult:
                     result.meta = _extract_meta_from_html(html_content)
                     result.html = html_content
 
-                    # 合并所有 <pre> 标签获取完整内容
-                    # <pre> #0 是头部，<pre class="newpage"> 是后续每页
+                    # 解析页面结构
+                    # pre[0] = 元数据头部, pre[1] = 版权页, pre[2] = 目录 (Table of Contents)
+                    # pre[3]~ 内容页（每页一个 <pre class="newpage">，中段夹页直接续接）
                     soup = BeautifulSoup(html_content, "html.parser")
                     all_pres = soup.find_all("pre")
-                    text_parts = []
-                    for i, pre in enumerate(all_pres):
-                        txt = pre.get_text()
-                        text_parts.append(txt)
-                    text_content = "\n".join(text_parts)
 
+                    # 全文合并（兼容旧有 content 字段）
+                    text_parts = []
+                    for pre in all_pres:
+                        text_parts.append(pre.get_text())
+                    text_content = "\n".join(text_parts)
                     result.content = text_content
+
+                    # 提取 TOC（pre[2] 是目录页）
+                    result.toc = _extract_toc(all_pres)
+
+                    # 分页：TOC 之后的每个 <pre class="newpage"> 作为一个内容页
+                    # pre[0] 头部 + pre[1] 版权 + pre[2] TOC 合并为第 0 页（元数据页）
+                    # pre[3]~pre[n] 每页独立（注意页码从第 1 页头部的 [Page 1] 开始）
+                    result.pages = _extract_pages(all_pres, result.toc)
+
                     result.meta.number = rfc_number
 
                     logger.info(
-                        "成功获取 RFC %s HTML (%d chars, %d pages)",
-                        rfc_number, len(html_content), len(all_pres)
+                        "成功获取 RFC %s HTML (%d chars, %d pres, %d pages, %d toc)",
+                        rfc_number, len(html_content), len(all_pres),
+                        len(result.pages), len(result.toc),
                     )
                     return result
 

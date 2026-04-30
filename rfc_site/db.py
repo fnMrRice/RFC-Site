@@ -29,10 +29,21 @@ def init_db():
                 meta_json TEXT DEFAULT '{}',
                 content TEXT NOT NULL,
                 translation TEXT,
+                pages_json TEXT DEFAULT '[]',
+                toc_json TEXT DEFAULT '[]',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # 检查并添加新列（兼容旧数据库）
+        try:
+            c.execute("ALTER TABLE rfc ADD COLUMN pages_json TEXT DEFAULT '[]'")
+        except sqlite3.OperationalError:
+            pass  # 列已存在
+        try:
+            c.execute("ALTER TABLE rfc ADD COLUMN toc_json TEXT DEFAULT '[]'")
+        except sqlite3.OperationalError:
+            pass
         # 创建索引加速查询
         c.execute("""
             CREATE INDEX IF NOT EXISTS idx_rfc_number ON rfc(rfc_number)
@@ -47,8 +58,8 @@ def get_rfc(rfc_number):
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
         c.execute(
-            """SELECT content, translation, meta_json, title, status,
-               publication_date, authors, doi
+            """SELECT content, translation, meta_json, pages_json, toc_json,
+               title, status, publication_date, authors, doi
                FROM rfc WHERE rfc_number=?""",
             (rfc_number,),
         )
@@ -59,10 +70,22 @@ def get_rfc(rfc_number):
                 meta = json.loads(row["meta_json"] or "{}")
             except json.JSONDecodeError:
                 pass
+            pages = []
+            try:
+                pages = json.loads(row["pages_json"] or "[]")
+            except json.JSONDecodeError:
+                pass
+            toc = []
+            try:
+                toc = json.loads(row["toc_json"] or "[]")
+            except json.JSONDecodeError:
+                pass
             return {
                 "content": row["content"],
                 "translation": row["translation"],
                 "meta": meta,
+                "pages": pages,
+                "toc": toc,
                 "title": row["title"] or "",
                 "status": row["status"] or "",
                 "publication_date": row["publication_date"] or "",
@@ -72,10 +95,12 @@ def get_rfc(rfc_number):
         return None
 
 
-def save_rfc(rfc_number, content, meta=None, translation=None):
+def save_rfc(rfc_number, content, meta=None, translation=None, pages=None, toc=None):
     """保存 RFC 内容到缓存"""
     meta = meta or RFCMetaData()
     meta_json = json.dumps(meta.to_dict(), ensure_ascii=False)
+    pages_json = json.dumps(pages or [], ensure_ascii=False)
+    toc_json = json.dumps(toc or [], ensure_ascii=False)
 
     with closing(sqlite3.connect(config.DB_PATH)) as conn:
         c = conn.cursor()
@@ -84,8 +109,9 @@ def save_rfc(rfc_number, content, meta=None, translation=None):
             INSERT INTO rfc (
                 rfc_number, content, translation,
                 title, authors, publication_date, status, doi, meta_json,
+                pages_json, toc_json,
                 updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(rfc_number) DO UPDATE SET
                 content=excluded.content,
                 translation=COALESCE(excluded.translation, rfc.translation),
@@ -95,6 +121,8 @@ def save_rfc(rfc_number, content, meta=None, translation=None):
                 status=excluded.status,
                 doi=excluded.doi,
                 meta_json=excluded.meta_json,
+                pages_json=excluded.pages_json,
+                toc_json=excluded.toc_json,
                 updated_at=CURRENT_TIMESTAMP
             """,
             (
@@ -102,10 +130,11 @@ def save_rfc(rfc_number, content, meta=None, translation=None):
                 meta.title, ", ".join(meta.authors),
                 meta.publication_date, meta.status, meta.doi,
                 meta_json,
+                pages_json, toc_json,
             ),
         )
         conn.commit()
-    logger.debug("RFC %s 已缓存", rfc_number)
+    logger.debug("RFC %s 已缓存 (%d pages, %d toc)", rfc_number, len(pages or []), len(toc or []))
 
 
 def update_translation(rfc_number, translation):

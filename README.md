@@ -4,9 +4,11 @@ RFC 标准查询与翻译 Web 服务。输入 RFC 编号，自动获取标准内
 
 ## 功能特性
 
-- 🔍 **RFC 查询** — 输入编号即可获取 RFC 标准原文
+- 🔍 **RFC 查询** — 输入编号即可获取 RFC 标准原文，支持 URL 参数 `?rfc=7233` 直达
+- 📄 **分页阅读** — 自动分页，正文 RFC 引用（如 `[RFC7233]`）可点击跳转
 - 🌐 **AI 翻译** — 支持 OpenAI / DeepSeek 自动翻译为中文
 - ⚡ **本地缓存** — SQLite 缓存已查询的 RFC，加速重复访问
+- 📋 **元数据展示** — 状态、作者、日期、Obsoletes/Updates 关系行独立展示，带悬浮提示
 - 🖥️ **Web 界面** — 简洁美观的前端，支持复制 / 下载
 - 🐳 **Docker 支持** — 一键容器化部署
 
@@ -69,10 +71,32 @@ curl "http://localhost:8000/api/health"
 
 | 路由 | 说明 |
 |------|------|
-| `GET /api/rfc/{number}` | 获取 RFC 内容，可选 `?translate=true` |
+| `GET /api/rfc/{number}` | 获取 RFC 内容，可选 `?translate=true`、`?format=text` |
 | `GET /api/health` | 健康检查 |
 | `GET /docs` | Swagger 交互式文档 |
 | `GET /redoc` | ReDoc 文档 |
+
+### API 响应结构
+
+```json
+{
+  "title": "RFC 7233 — Hypertext Transfer Protocol (HTTP/1.1): ...",
+  "content": "Internet Engineering Task Force (IETF)...",
+  "pages": ["第0页(元数据+TOC)...", "第1页...", ...],
+  "toc": [{"label": "1. Introduction", "page": 4, "page_index": 1}, ...],
+  "meta": {
+    "number": "7233",
+    "title": "Hypertext Transfer Protocol (HTTP/1.1): Range Requests",
+    "authors": ["R. Fielding, Ed."],
+    "publication_date": "2014-06",
+    "status": "Proposed Standard",
+    "obsoletes": [2616],
+    "obsoleted_by": [],
+    "updates": [],
+    "updated_by": [7234, 7238]
+  }
+}
+```
 
 ## 配置
 
@@ -96,20 +120,34 @@ curl "http://localhost:8000/api/health"
 ```
 RFC-Site/
 ├── main.py              # 启动入口
+│
+├── tests/               # 自动化测试
+│   └── test_api.py      # API 集成测试（覆盖正常查询/大文档/错误处理）
+│
 ├── rfc_site/            # 后端模块
 │   ├── app.py           # FastAPI 应用
 │   ├── config.py        # 配置管理
 │   ├── db.py            # 数据库缓存
-│   ├── fetcher.py       # RFC 内容获取
+│   ├── fetcher.py       # RFC 内容获取（HTML/TXT 解析 + 元数据提取 + 分页）
 │   ├── service.py       # 业务逻辑
 │   └── translator.py    # AI 翻译
+│
 ├── frontend/            # 前端页面
 │   ├── index.html
 │   ├── style.css
 │   └── script.js
+│
+├── docs/                # 项目文档
+│   ├── architecture.md
+│   ├── database.md
+│   ├── api.md
+│   ├── deployment.md
+│   └── development.md
+│
 ├── data/
 │   ├── db/              # SQLite 数据库
 │   └── logs/            # 日志文件
+│
 ├── Dockerfile
 ├── docker-compose.yml
 └── requirements.txt
@@ -117,7 +155,7 @@ RFC-Site/
 
 ## 技术栈
 
-- **后端**: Python / FastAPI / SQLite
-- **前端**: HTML / CSS / JavaScript（原生，无框架）
+- **后端**: Python / FastAPI / SQLite / BeautifulSoup
+- **前端**: HTML / CSS / JavaScript（原生，无框架，IIFE 隔离模式）
 - **AI**: OpenAI API / DeepSeek API
 - **部署**: Docker / Docker Compose
