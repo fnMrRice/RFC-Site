@@ -43,8 +43,8 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="RFC 标准获取与翻译",
-    description="查询 RFC 标准内容，支持 AI 翻译为中文",
-    version="1.1.0",
+    description="查询 RFC 标准内容，支持 AI 翻译为中文，显示元数据（状态、作者、关联 RFC）",
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -80,20 +80,27 @@ async def global_exception_handler(request, exc):
 
 # === API 路由 ===
 
-@app.get("/api/rfc/{rfc_number}", response_class=PlainTextResponse)
+@app.get("/api/rfc/{rfc_number}", response_class=JSONResponse)
 def get_rfc(
     rfc_number: str,
     translate: bool = Query(False, description="是否翻译为中文"),
+    format: str = Query("json", description="返回格式: json 或 text"),
 ):
     """
     获取 RFC 内容
 
     - **rfc_number**: RFC 编号，如 2616
     - **translate**: 是否翻译为中文
+    - **format**: 返回格式（json=完整信息含元数据, text=纯文本）
     """
     try:
-        content = service.get_rfc_content(rfc_number, translate=translate)
-        return content
+        result = service.get_rfc_content(rfc_number, translate=translate)
+
+        if format == "text":
+            return PlainTextResponse(result["content"])
+
+        return result
+
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -106,18 +113,19 @@ def health():
     """健康检查接口"""
     return {
         "status": "ok",
-        "version": "1.1.0",
+        "version": "2.0.0",
         "translator": config.TRANSLATOR_PROVIDER,
     }
 
 
-# 兼容旧版路由（不带 /api 前缀）
-@app.get("/rfc/{rfc_number}", response_class=PlainTextResponse)
+# 兼容旧版路由
+@app.get("/rfc/{rfc_number}")
 def get_rfc_legacy(
     rfc_number: str,
     translate: bool = Query(False, description="是否翻译为中文"),
+    format: str = Query("json", description="返回格式"),
 ):
-    return get_rfc(rfc_number, translate=translate)
+    return get_rfc(rfc_number, translate=translate, format=format)
 
 
 @app.get("/health", response_class=JSONResponse)

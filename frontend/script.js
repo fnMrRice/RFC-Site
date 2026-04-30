@@ -14,6 +14,7 @@
     const loading = document.getElementById("loading");
     const loadingText = document.getElementById("loading-text");
     const result = document.getElementById("result");
+    const metaBar = document.getElementById("meta-bar");
     const resultNumber = document.getElementById("result-number");
     const contentEl = document.getElementById("rfc-content");
     const error = document.getElementById("error");
@@ -25,6 +26,7 @@
     const toast = document.getElementById("toast");
 
     let toastTimer = null;
+    let lastResultData = null; // 保存最后一次查询结果
 
     // --- 工具函数 ---
 
@@ -54,10 +56,90 @@
         submitBtn.disabled = false;
     }
 
+    /** HTML 转义 */
+    function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    /** 构建 RFC 链接 */
+    function rfcLink(num) {
+        return `<a href="/?rfc=${num}" class="rfc-link" data-rfc="${num}">RFC ${num}</a>`;
+    }
+
+    /** 构建 RFC 编号列表的 HTML */
+    function formatRfcList(nums, label) {
+        if (!nums || nums.length === 0) return "";
+        const links = nums.map(n => rfcLink(n)).join(", ");
+        return `<span class="meta-item"><strong>${label}:</strong> ${links}</span>`;
+    }
+
+    /** 渲染元数据栏 */
+    function renderMeta(data) {
+        const meta = data.meta || {};
+        const parts = [];
+
+        // 标题
+        if (data.title) {
+            parts.push(`<span class="meta-item meta-title">${escapeHtml(data.title)}</span>`);
+        }
+
+        // 状态 + 日期
+        const statusDate = [];
+        if (data.status) {
+            const statusClass = "status-" + data.status.toLowerCase().replace(/\s+/g, "-");
+            statusDate.push(`<span class="meta-item"><span class="status-badge ${statusClass}">${escapeHtml(data.status)}</span></span>`);
+        }
+        if (data.publication_date) {
+            statusDate.push(`<span class="meta-item">📅 ${escapeHtml(data.publication_date)}</span>`);
+        }
+        if (meta.has_errata) {
+            statusDate.push(`<span class="meta-item errata-badge">⚠️ 存在勘误</span>`);
+        }
+        if (statusDate.length > 0) {
+            parts.push(`<div class="meta-row">${statusDate.join("")}</div>`);
+        }
+
+        // 作者
+        if (data.authors) {
+            parts.push(`<span class="meta-item">👤 ${escapeHtml(data.authors)}</span>`);
+        }
+
+        // 关联 RFC（带超链接）
+        const relParts = [];
+        if (meta.obsoletes && meta.obsoletes.length > 0) {
+            relParts.push(formatRfcList(meta.obsoletes, "废弃"));
+        }
+        if (meta.obsoleted_by && meta.obsoleted_by.length > 0) {
+            relParts.push(formatRfcList(meta.obsoleted_by, "被废弃"));
+        }
+        if (meta.updates && meta.updates.length > 0) {
+            relParts.push(formatRfcList(meta.updates, "更新"));
+        }
+        if (meta.updated_by && meta.updated_by.length > 0) {
+            relParts.push(formatRfcList(meta.updated_by, "被更新"));
+        }
+        if (relParts.length > 0) {
+            parts.push(`<div class="meta-row rel-row">${relParts.join(" &nbsp;|&nbsp; ")}</div>`);
+        }
+
+        metaBar.innerHTML = parts.join("");
+    }
+
     /** 显示结果 */
-    function showResult(rfcNumber, text) {
-        resultNumber.textContent = rfcNumber;
-        contentEl.innerHTML = `<code>${escapeHtml(text)}</code>`;
+    function showResult(data) {
+        lastResultData = data;
+
+        resultNumber.textContent = data.rfc_number;
+
+        // 渲染元数据
+        renderMeta(data);
+
+        // 显示内容
+        contentEl.innerHTML = `<code>${escapeHtml(data.content)}</code>`;
+
+        // 显示结果区域
         result.classList.remove("hidden");
         error.classList.add("hidden");
         placeholder.classList.add("hidden");
@@ -71,13 +153,6 @@
         result.classList.add("hidden");
         placeholder.classList.add("hidden");
         hideLoading();
-    }
-
-    /** HTML 转义 */
-    function escapeHtml(text) {
-        const div = document.createElement("div");
-        div.textContent = text;
-        return div.innerHTML;
     }
 
     /** 复制到剪贴板 */
@@ -123,6 +198,11 @@
         showToast("⬇️ 下载完成");
     }
 
+    /** 获取显示用的文本（用于复制/下载） */
+    function getDisplayText() {
+        return contentEl.textContent || "";
+    }
+
     // --- 核心查询逻辑 ---
 
     async function queryRfc(rfcNumber, translate) {
@@ -141,13 +221,23 @@
                 throw new Error(detail || `请求失败 (${resp.status})`);
             }
 
-            const text = await resp.text();
+            const data = await resp.json();
 
-            if (!text || !text.trim()) {
+            if (!data.content || !data.content.trim()) {
                 throw new Error("返回内容为空");
             }
 
-            showResult(rfcNumber, text);
+            // 更新 URL（不刷新页面）
+            const url = new URL(window.location);
+            url.searchParams.set("rfc", rfcNumber);
+            if (translate) {
+                url.searchParams.set("translate", "1");
+            } else {
+                url.searchParams.delete("translate");
+            }
+            window.history.replaceState({ rfc: rfcNumber, translate }, "", url);
+
+            showResult(data);
 
         } catch (err) {
             showError(err.message || "查询失败，请检查网络连接");
@@ -156,6 +246,19 @@
     }
 
     // --- 事件绑定 ---
+
+    // 通过 meta-bar 的点击事件委托处理 RFC 链接点击
+    metaBar.addEventListener("click", function (e) {
+        const link = e.target.closest(".rfc-link");
+        if (link) {
+            e.preventDefault();
+            const rfcNum = link.dataset.rfc;
+            if (rfcNum) {
+                input.value = rfcNum;
+                form.dispatchEvent(new Event("submit"));
+            }
+        }
+    });
 
     /** 表单提交 */
     form.addEventListener("submit", async function (e) {
@@ -178,18 +281,16 @@
         await queryRfc(cleaned, translate);
     });
 
-    /** 回车快捷提交（已由 form submit 覆盖） */
-
     /** 复制按钮 */
     copyBtn.addEventListener("click", function () {
-        const text = contentEl.textContent || "";
+        const text = getDisplayText();
         if (!text) return;
         copyToClipboard(text);
     });
 
     /** 下载按钮 */
     downloadBtn.addEventListener("click", function () {
-        const text = contentEl.textContent || "";
+        const text = getDisplayText();
         const num = resultNumber.textContent;
         if (!text || !num) return;
         const isTranslated = translateCheck.checked;
@@ -204,6 +305,11 @@
         placeholder.classList.remove("hidden");
         input.value = "";
         input.focus();
+        lastResultData = null;
+        const url = new URL(window.location);
+        url.searchParams.delete("rfc");
+        url.searchParams.delete("translate");
+        window.history.replaceState({}, "", url);
     });
 
     /** 键盘快捷键: Ctrl+Enter 切换翻译并提交 */
@@ -215,8 +321,23 @@
         }
     });
 
-    /** 输入框自动获取焦点 */
-    input.focus();
+    // --- 初始化 ---
+
+    // 检查 URL 参数
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlRfc = urlParams.get("rfc");
+    const urlTranslate = urlParams.get("translate");
+
+    if (urlRfc) {
+        input.value = urlRfc;
+        if (urlTranslate === "1") {
+            translateCheck.checked = true;
+        }
+        // 自动查询
+        form.dispatchEvent(new Event("submit"));
+    } else {
+        input.focus();
+    }
 
     console.log("RFC-Site 前端已加载 🚀");
 })();

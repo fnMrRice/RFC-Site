@@ -10,21 +10,16 @@ from . import db, fetcher, translator
 logger = logging.getLogger(__name__)
 
 
-def get_rfc_content(rfc_number: str, translate: bool = False) -> str:
+def get_rfc_content(rfc_number: str, translate: bool = False):
     """
     获取 RFC 内容（带缓存逻辑）
-
-    1. 查询本地缓存
-    2. 缓存命中且需要翻译 → 返回翻译/触发翻译
-    3. 缓存未命中 → 联网获取并缓存
-    4. 需要翻译 → 调用 AI 翻译并缓存翻译结果
 
     参数:
         rfc_number: RFC 编号
         translate: 是否返回中文翻译
 
     返回:
-        RFC 文本内容（原文或翻译）
+        dict: {"content": str, "meta": dict, ...}
     """
     rfc_number = rfc_number.strip().lstrip("rfcRFC ")
     if not rfc_number.isdigit():
@@ -35,34 +30,66 @@ def get_rfc_content(rfc_number: str, translate: bool = False) -> str:
     # 1. 查缓存
     cached = db.get_rfc(rfc_number)
     if cached:
-        content, translation = cached
         logger.info("RFC %s 缓存命中", rfc_number)
+
+        result = {
+            "rfc_number": rfc_number,
+            "content": cached["content"],
+            "meta": cached["meta"],
+            "title": cached["title"],
+            "status": cached["status"],
+            "publication_date": cached["publication_date"],
+            "authors": cached["authors"],
+            "doi": cached["doi"],
+            "from_cache": True,
+        }
+
         if translate:
-            if translation:
+            if cached["translation"]:
                 logger.info("RFC %s 翻译缓存命中", rfc_number)
-                return translation
+                result["content"] = cached["translation"]
+                result["translated"] = True
             else:
                 logger.info("RFC %s 需要翻译", rfc_number)
-                translation = translator.translate_text(content)
+                translation = translator.translate_text(cached["content"])
                 db.update_translation(rfc_number, translation)
-                return translation
-        return content
+                result["content"] = translation
+                result["translated"] = True
+        else:
+            result["translated"] = False
 
-    # 2. 无缓存，联网获取
+        return result
+
+    # 2. 无缓存，联网获取（现在获取 HTML + 元数据）
     logger.info("RFC %s 缓存未命中，正在联网获取", rfc_number)
-    content = fetcher.fetch_rfc_content(rfc_number)
+    rfc_result = fetcher.fetch_rfc_html(rfc_number)
 
-    if not content or not content.strip():
+    if not rfc_result.content or not rfc_result.content.strip():
         raise Exception(f"获取 RFC {rfc_number} 内容为空")
 
-    # 先保存原文
-    db.save_rfc(rfc_number, content)
+    # 保存到缓存（含元数据）
+    db.save_rfc(rfc_number, rfc_result.content, meta=rfc_result.meta)
+
+    result = {
+        "rfc_number": rfc_number,
+        "content": rfc_result.content,
+        "meta": rfc_result.meta.to_dict(),
+        "title": rfc_result.meta.title,
+        "status": rfc_result.meta.status,
+        "publication_date": rfc_result.meta.publication_date,
+        "authors": ", ".join(rfc_result.meta.authors),
+        "doi": rfc_result.meta.doi,
+        "from_cache": False,
+    }
 
     # 3. 需要翻译
     if translate:
         logger.info("正在翻译 RFC %s ...", rfc_number)
-        translation = translator.translate_text(content)
+        translation = translator.translate_text(rfc_result.content)
         db.update_translation(rfc_number, translation)
-        return translation
+        result["content"] = translation
+        result["translated"] = True
+    else:
+        result["translated"] = False
 
-    return content
+    return result

@@ -2,11 +2,13 @@
 SQLite 数据库缓存层
 """
 
+import json
 import sqlite3
 import logging
 from contextlib import closing
 
 from . import config
+from .fetcher import RFCMetaData
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,12 @@ def init_db():
             CREATE TABLE IF NOT EXISTS rfc (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 rfc_number TEXT UNIQUE NOT NULL,
+                title TEXT DEFAULT '',
+                authors TEXT DEFAULT '',
+                publication_date TEXT DEFAULT '',
+                status TEXT DEFAULT '',
+                doi TEXT DEFAULT '',
+                meta_json TEXT DEFAULT '{}',
                 content TEXT NOT NULL,
                 translation TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -39,29 +47,62 @@ def get_rfc(rfc_number):
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
         c.execute(
-            "SELECT content, translation FROM rfc WHERE rfc_number=?",
+            """SELECT content, translation, meta_json, title, status,
+               publication_date, authors, doi
+               FROM rfc WHERE rfc_number=?""",
             (rfc_number,),
         )
         row = c.fetchone()
         if row:
-            return row["content"], row["translation"]
+            meta = {}
+            try:
+                meta = json.loads(row["meta_json"] or "{}")
+            except json.JSONDecodeError:
+                pass
+            return {
+                "content": row["content"],
+                "translation": row["translation"],
+                "meta": meta,
+                "title": row["title"] or "",
+                "status": row["status"] or "",
+                "publication_date": row["publication_date"] or "",
+                "authors": row["authors"] or "",
+                "doi": row["doi"] or "",
+            }
         return None
 
 
-def save_rfc(rfc_number, content, translation=None):
+def save_rfc(rfc_number, content, meta=None, translation=None):
     """保存 RFC 内容到缓存"""
+    meta = meta or RFCMetaData()
+    meta_json = json.dumps(meta.to_dict(), ensure_ascii=False)
+
     with closing(sqlite3.connect(config.DB_PATH)) as conn:
         c = conn.cursor()
         c.execute(
             """
-            INSERT INTO rfc (rfc_number, content, translation, updated_at)
-            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            INSERT INTO rfc (
+                rfc_number, content, translation,
+                title, authors, publication_date, status, doi, meta_json,
+                updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(rfc_number) DO UPDATE SET
                 content=excluded.content,
                 translation=COALESCE(excluded.translation, rfc.translation),
+                title=excluded.title,
+                authors=excluded.authors,
+                publication_date=excluded.publication_date,
+                status=excluded.status,
+                doi=excluded.doi,
+                meta_json=excluded.meta_json,
                 updated_at=CURRENT_TIMESTAMP
             """,
-            (rfc_number, content, translation),
+            (
+                rfc_number, content, translation,
+                meta.title, ", ".join(meta.authors),
+                meta.publication_date, meta.status, meta.doi,
+                meta_json,
+            ),
         )
         conn.commit()
     logger.debug("RFC %s 已缓存", rfc_number)
