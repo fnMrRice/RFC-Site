@@ -63,15 +63,22 @@
         return div.innerHTML;
     }
 
-    /** 构建 RFC 链接 */
-    function rfcLink(num) {
-        return `<a href="/?rfc=${num}" class="rfc-link" data-rfc="${num}">RFC ${num}</a>`;
+    /** 构建 RFC 链接（带悬浮 tooltip） */
+    function rfcLink(num, relationship) {
+        const tips = {
+            "废弃": `该 RFC 废弃了 RFC ${num}`,
+            "被废弃": `RFC ${num} 废弃了当前文档`,
+            "更新": `该 RFC 更新了 RFC ${num}`,
+            "被更新": `RFC ${num} 更新了当前文档`,
+        };
+        const tip = tips[relationship] || `RFC ${num}`;
+        return `<a href="/?rfc=${num}" class="rfc-link" data-rfc="${num}" title="${escapeHtml(tip)}">RFC ${num}</a>`;
     }
 
     /** 构建 RFC 编号列表的 HTML */
     function formatRfcList(nums, label) {
         if (!nums || nums.length === 0) return "";
-        const links = nums.map(n => rfcLink(n)).join(", ");
+        const links = nums.map(n => rfcLink(n, label)).join(", ");
         return `<span class="meta-item"><strong>${label}:</strong> ${links}</span>`;
     }
 

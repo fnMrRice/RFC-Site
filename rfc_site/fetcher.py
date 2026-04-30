@@ -176,7 +176,6 @@ def fetch_rfc_html(rfc_number: str) -> RfcResult:
     """
     last_error = None
 
-    # 优先获取 HTML
     sources = [
         ("html", RFC_HTML_URL.format(rfc_number)),
         ("txt", "https://www.rfc-editor.org/rfc/rfc{}.txt".format(rfc_number)),
@@ -201,23 +200,25 @@ def fetch_rfc_html(rfc_number: str) -> RfcResult:
             if resp.status_code == 200:
                 if source_type == "html":
                     html_content = resp.text
-                    # 提取元数据
                     result.meta = _extract_meta_from_html(html_content)
                     result.html = html_content
-                    # 提取纯文本内容（从 <pre> 标签）
+
+                    # 合并所有 <pre> 标签获取完整内容
+                    # <pre> #0 是头部，<pre class="newpage"> 是后续每页
                     soup = BeautifulSoup(html_content, "html.parser")
-                    pre_tag = soup.find("pre")
-                    if pre_tag:
-                        text_content = pre_tag.get_text()
-                    else:
-                        text_content = soup.get_text()
+                    all_pres = soup.find_all("pre")
+                    text_parts = []
+                    for i, pre in enumerate(all_pres):
+                        txt = pre.get_text()
+                        text_parts.append(txt)
+                    text_content = "\n".join(text_parts)
 
                     result.content = text_content
                     result.meta.number = rfc_number
 
                     logger.info(
-                        "成功获取 RFC %s HTML (%d chars)",
-                        rfc_number, len(html_content)
+                        "成功获取 RFC %s HTML (%d chars, %d pages)",
+                        rfc_number, len(html_content), len(all_pres)
                     )
                     return result
 
@@ -225,7 +226,6 @@ def fetch_rfc_html(rfc_number: str) -> RfcResult:
                     text_content = resp.text
                     result.content = text_content
                     logger.info("成功获取 RFC %s TXT (%d chars)", rfc_number, len(text_content))
-                    # 如果有 TXT 但没有 HTML，也要返回
                     if html_content is None:
                         return result
 
