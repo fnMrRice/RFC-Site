@@ -106,8 +106,17 @@
         const meta = data.meta || {};
         const parts = [];
 
+        // 标题 + 废弃标识
+        let titleHtml = "";
         if (data.title) {
-            parts.push(`<span class="meta-item meta-title">${escapeHtml(data.title)}</span>`);
+            titleHtml = escapeHtml(data.title);
+        }
+        const isObsoleted = meta.obsoleted_by && meta.obsoleted_by.length > 0;
+        if (isObsoleted) {
+            titleHtml += ` <span class="obsolete-badge">⚠️ 已废弃</span>`;
+        }
+        if (data.title) {
+            parts.push(`<span class="meta-item meta-title">${titleHtml}</span>`);
         }
 
         const statusDate = [];
@@ -268,6 +277,11 @@
         lastResultData = data;
 
         resultNumber.textContent = data.rfc_number;
+        // 更新页面标题
+        const rfcNum = data.rfc_number;
+        const titleText = data.title ? data.title : `RFC ${rfcNum}`;
+        const obscured = (data.meta && data.meta.obsoleted_by && data.meta.obsoleted_by.length > 0);
+        document.title = `RFC ${rfcNum}${obscured ? ' ⚠️ 已废弃' : ''} - ${titleText}`;
 
         toc = data.toc || [];
         totalPages = data.total_pages || 0;
