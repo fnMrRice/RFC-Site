@@ -81,6 +81,7 @@
     <!-- Toast 通知 -->
     <div id="toast" class="toast hidden"></div>
 
-    <script src="script.js"></script>
+    <script src="script.js?v={{VERSION}}"></script>
+    <script>document.querySelector('script[src*="script.js"]').src = 'script.js?v=' + Date.now();</script>
 </body>
 </html>
