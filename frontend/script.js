@@ -27,11 +27,8 @@
     const clearBtn = document.getElementById("clear-btn");
     const toast = document.getElementById("toast");
 
-    // 目录
-    const tocPanel = document.getElementById("toc-panel");
+    // 目录（侧边栏模式，始终可见）
     const tocList = document.getElementById("toc-list");
-    const tocToggle = document.getElementById("toc-toggle");
-    const tocClose = document.getElementById("toc-close");
 
     // 分页
     const pageNavTop = document.getElementById("page-nav-top");
@@ -48,7 +45,7 @@
     const pageIndicatorBottom = document.getElementById("page-indicator-bottom");
 
     let toastTimer = null;
-    let lastResultData = null;        // 最后一次查询结果（元数据用）
+    let lastResultData = null;
     let pageCache = {};               // lazy 缓存: { 0: "page text", ... }
     let toc = [];                     // 目录项
     let currentPage = 0;              // 当前页码
@@ -59,7 +56,6 @@
 
     // --- 工具函数 ---
 
-    /** 显示 Toast 通知 */
     function showToast(message, duration = 2500) {
         toast.textContent = message;
         toast.classList.remove("hidden");
@@ -69,31 +65,26 @@
         }, duration);
     }
 
-    /** 显示加载状态 */
     function showLoading(text = "正在查询...") {
         loadingText.textContent = text;
         loading.classList.remove("hidden");
         result.classList.add("hidden");
         error.classList.add("hidden");
         placeholder.classList.add("hidden");
-        tocPanel.classList.add("hidden");
         submitBtn.disabled = true;
     }
 
-    /** 隐藏加载状态 */
     function hideLoading() {
         loading.classList.add("hidden");
         submitBtn.disabled = false;
     }
 
-    /** HTML 转义 */
     function escapeHtml(text) {
         const div = document.createElement("div");
         div.textContent = text;
         return div.innerHTML;
     }
 
-    /** 构建 RFC 链接（带悬浮 tooltip） */
     function rfcLink(num, relationship) {
         const tips = {
             "废弃": `该 RFC 废弃了 RFC ${num}`,
@@ -105,14 +96,12 @@
         return `<a href="/?rfc=${num}" class="rfc-link" data-rfc="${num}" title="${escapeHtml(tip)}">RFC ${num}</a>`;
     }
 
-    /** 构建 RFC 编号列表的 HTML */
     function formatRfcList(nums, label) {
         if (!nums || nums.length === 0) return "";
         const links = nums.map(n => rfcLink(n, label)).join(", ");
         return `<span class="meta-item"><strong>${label}:</strong> ${links}</span>`;
     }
 
-    /** 渲染元数据栏 */
     function renderMeta(data) {
         const meta = data.meta || {};
         const parts = [];
@@ -156,7 +145,6 @@
         metaBar.innerHTML = parts.join("");
     }
 
-    /** 将内容中的 RFC nnnn 引用转换为可点击链接 */
     function linkifyRfcReferences(text) {
         return text.replace(
             /\[?(RFC\s*)(\d{4,5})\]?/gi,
@@ -166,13 +154,11 @@
         );
     }
 
-    /** 将纯文本转为 HTML（转义 + 链接化 + 换行格式） */
     function textToHtml(text) {
         const escaped = escapeHtml(text);
         return linkifyRfcReferences(escaped);
     }
 
-    /** 更新分页导航 UI */
     function updatePageNav() {
         const indicator = `第 ${currentPage + 1} 页 / 共 ${totalPages} 页`;
         pageIndicator.textContent = indicator;
@@ -189,10 +175,6 @@
         pageNavBottom.classList.remove("hidden");
     }
 
-    /**
-     * 从后端获取指定页内容
-     * 返回该页文本，如果页不存在则自动获取首页
-     */
     async function fetchPageFromServer(pageIndex) {
         if (isFetchingPage) return null;
         isFetchingPage = true;
@@ -202,7 +184,6 @@
             const resp = await fetch(url);
 
             if (!resp.ok) {
-                // 出错时尝试获取首页
                 if (pageIndex !== 0) {
                     const fallbackResp = await fetch(`/api/rfc/${currentRfcNumber}?translate=${currentTranslate}&page=0`);
                     if (fallbackResp.ok) {
@@ -221,12 +202,10 @@
 
             const data = await resp.json();
 
-            // 更新总页数（始终以最新返回为准）
             if (data.total_pages) {
                 totalPages = data.total_pages;
             }
 
-            // 如果后端自动修正了页码（页不存在）
             if (data.page_auto_corrected) {
                 currentPage = 0;
                 showToast("⚠️ 指定页不存在，已跳转到首页");
@@ -249,15 +228,12 @@
         }
     }
 
-    /** 显示指定页（先查缓存，未命中则从后端获取） */
     async function renderPage(pageIndex) {
         if (totalPages === 0) return;
 
-        // 边界限制
         if (pageIndex < 0) pageIndex = 0;
         if (pageIndex >= totalPages) pageIndex = totalPages - 1;
 
-        // 缓存命中
         if (pageCache[pageIndex] !== undefined) {
             currentPage = pageIndex;
             contentText.innerHTML = textToHtml(pageCache[pageIndex]);
@@ -267,7 +243,6 @@
             return;
         }
 
-        // 缓存未命中，从后端获取（显示加载状态但不切换页面整体 loading）
         const pageText = await fetchPageFromServer(pageIndex);
         if (pageText) {
             contentText.innerHTML = textToHtml(pageText);
@@ -276,11 +251,9 @@
         }
     }
 
-    /** 高亮目录中对应的项 */
     function highlightTocItem(pageIndex) {
         const items = tocList.querySelectorAll(".toc-item");
         let activeIdx = -1;
-        // 找到最后一个 page_index <= 当前页 的项
         for (let i = 0; i < toc.length; i++) {
             if (toc[i].page_index <= pageIndex) {
                 activeIdx = i;
@@ -291,32 +264,25 @@
         });
     }
 
-    /** 显示结果（初始加载，含元数据和首页内容） */
     function showResult(data) {
         lastResultData = data;
 
         resultNumber.textContent = data.rfc_number;
 
-        // 保存元数据需要的字段
         toc = data.toc || [];
         totalPages = data.total_pages || 0;
 
-        // 渲染元数据
         renderMeta(data);
 
-        // 按页展示：从后端拿首页内容
         if (totalPages > 0) {
-            // 先清空缓存
             pageCache = {};
 
             if (data.page_content) {
-                // 首次请求已附带首页
                 pageCache[0] = data.page_content;
                 currentPage = 0;
                 contentText.innerHTML = textToHtml(data.page_content);
                 updatePageNav();
             } else {
-                // 兜底：重新请求
                 currentPage = 0;
                 contentText.innerHTML = "<p>正在加载...</p>";
                 fetchPageFromServer(0).then(text => {
@@ -324,14 +290,12 @@
                 });
             }
         } else {
-            // 无分页（TXT 回退情况）
             const html = textToHtml(data.content);
             contentText.innerHTML = html;
             pageNavTop.classList.add("hidden");
             pageNavBottom.classList.add("hidden");
         }
 
-        // 渲染目录
         renderToc(toc);
 
         result.classList.remove("hidden");
@@ -340,17 +304,15 @@
         hideLoading();
     }
 
-    /** 显示错误 */
     function showError(msg) {
         errorMessage.textContent = msg;
         error.classList.remove("hidden");
         result.classList.add("hidden");
         placeholder.classList.add("hidden");
-        tocPanel.classList.add("hidden");
         hideLoading();
     }
 
-    // --- 目录渲染 ---
+    // --- 目录渲染（侧边栏模式） ---
     function renderToc(tocData) {
         tocList.innerHTML = "";
         if (!tocData || tocData.length === 0) {
@@ -371,9 +333,6 @@
                 const pi = parseInt(this.dataset.pageIndex);
                 if (!isNaN(pi) && pi >= 0 && pi < totalPages) {
                     await renderPage(pi);
-                    if (window.innerWidth <= 600) {
-                        tocPanel.classList.add("hidden");
-                    }
                 }
             });
             tocList.appendChild(div);
@@ -381,16 +340,9 @@
     }
 
     // --- 复制 ---
-    /** 获取当前页内容 */
-    function getCurrentPageText() {
-        return pageCache[currentPage] || contentText.textContent || "";
-    }
-
-    /** 获取全文（逐页从后端拉取） */
     async function getFullText() {
         if (totalPages === 0) return contentText.textContent || "";
 
-        // 先尽量用缓存
         const allPages = [];
         let allCached = true;
         for (let i = 0; i < totalPages; i++) {
@@ -406,13 +358,11 @@
             return allPages.join("\n\n");
         }
 
-        // 有未缓存的页，从后端获取全部 pages
         try {
             const resp = await fetch(`/api/rfc/${currentRfcNumber}?translate=${currentTranslate}`);
             if (resp.ok) {
                 const data = await resp.json();
                 const pages = data.pages || [];
-                // 更新缓存
                 pages.forEach((text, i) => { pageCache[i] = text; });
                 return pages.join("\n\n");
             }
@@ -451,7 +401,6 @@
         document.body.removeChild(textarea);
     }
 
-    /** 下载文本文件 */
     function downloadText(text, filename) {
         const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
         const url = URL.createObjectURL(blob);
@@ -467,13 +416,12 @@
 
     // --- 核心查询逻辑 ---
 
-    async function queryRfc(rfcNumber, translate) {
+    async function queryRfc(rfcNumber, translate, pageNum) {
         showLoading(translate ? "正在查询并翻译..." : "正在查询...");
-        tocPanel.classList.add("hidden");
 
+        const pageParam = (pageNum !== undefined && pageNum >= 0) ? pageNum : 0;
         try {
-            // 先请求元数据 + 首页（携带 page=0 参数）
-            const resp = await fetch(`/api/rfc/${rfcNumber}?translate=${translate}&page=0`);
+            const resp = await fetch(`/api/rfc/${rfcNumber}?translate=${translate}&page=${pageParam}`);
 
             if (!resp.ok) {
                 const errText = await resp.text();
@@ -491,11 +439,10 @@
                 throw new Error("返回内容为空");
             }
 
-            // 保存当前查询状态
             currentRfcNumber = rfcNumber;
             currentTranslate = translate;
 
-            // 更新 URL（不刷新页面）
+            // 更新 URL
             const url = new URL(window.location);
             url.searchParams.set("rfc", rfcNumber);
             if (translate) {
@@ -503,8 +450,12 @@
             } else {
                 url.searchParams.delete("translate");
             }
-            url.searchParams.delete("page");
-            window.history.replaceState({ rfc: rfcNumber, translate }, "", url);
+            if (pageParam > 0) {
+                url.searchParams.set("page", String(pageParam));
+            } else {
+                url.searchParams.delete("page");
+            }
+            window.history.replaceState({ rfc: rfcNumber, translate, page: pageParam }, "", url);
 
             showResult(data);
 
@@ -516,7 +467,6 @@
 
     // --- 事件绑定 ---
 
-    // 链接点击委托
     function handleRfcLinkClick(e) {
         const link = e.target.closest(".rfc-link, .rfc-link-inline");
         if (link) {
@@ -534,7 +484,6 @@
         handleRfcLinkClick(e);
     });
 
-    // 表单提交
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
 
@@ -554,7 +503,7 @@
         await queryRfc(cleaned, translate);
     });
 
-    // 分页导航（异步翻页）
+    // 分页导航
     async function goPrevPage() {
         if (currentPage > 0) await renderPage(currentPage - 1);
     }
@@ -577,7 +526,6 @@
     pageLast.addEventListener("click", goLastPage);
     pageLastBottom.addEventListener("click", goLastPage);
 
-    // 键盘快捷键
     document.addEventListener("keydown", function (e) {
         if (e.target === input) {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -596,22 +544,12 @@
         }
     });
 
-    // 目录面板
-    tocToggle.addEventListener("click", function () {
-        tocPanel.classList.toggle("hidden");
-    });
-    tocClose.addEventListener("click", function () {
-        tocPanel.classList.add("hidden");
-    });
-
-    // 复制（复制全文）
     copyBtn.addEventListener("click", async function () {
         const text = await getFullText();
         if (!text) return;
         copyToClipboard(text);
     });
 
-    // 下载（下载全文）
     downloadBtn.addEventListener("click", async function () {
         const text = await getFullText();
         const num = resultNumber.textContent;
@@ -620,12 +558,10 @@
         downloadText(text, `rfc${num}${suffix}`);
     });
 
-    // 清除
     clearBtn.addEventListener("click", function () {
         result.classList.add("hidden");
         error.classList.add("hidden");
         placeholder.classList.remove("hidden");
-        tocPanel.classList.add("hidden");
         input.value = "";
         input.focus();
         lastResultData = null;
@@ -635,6 +571,10 @@
         totalPages = 0;
         currentRfcNumber = "";
         currentTranslate = false;
+
+        // 清空目录侧边栏
+        tocList.innerHTML = '<div class="toc-empty">输入 RFC 编号查询后将显示目录</div>';
+
         const url = new URL(window.location);
         url.searchParams.delete("rfc");
         url.searchParams.delete("translate");
@@ -647,16 +587,18 @@
     const urlParams = new URLSearchParams(window.location.search);
     const urlRfc = urlParams.get("rfc") || urlParams.get("rfc-number");
     const urlTranslate = urlParams.get("translate");
+    const urlPageStr = urlParams.get("page");
+    const urlPage = (urlPageStr && /^\d+$/.test(urlPageStr)) ? parseInt(urlPageStr, 10) : 0;
 
     if (urlRfc && /^\d+$/.test(urlRfc)) {
         input.value = urlRfc;
         if (urlTranslate === "1") {
             translateCheck.checked = true;
         }
-        queryRfc(urlRfc, urlTranslate === "1");
+        queryRfc(urlRfc, urlTranslate === "1", urlPage);
     } else {
         input.focus();
     }
 
-    console.log("RFC-Site 前端已加载 🚀 (v4 lazy pagination)");
+    console.log("RFC-Site 前端已加载 🚀 (v5 sidebar + page param)");
 })();
