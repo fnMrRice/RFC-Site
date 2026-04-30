@@ -614,5 +614,5 @@
         input.focus();
     }
 
-    console.log("RFC-Site 前端已加载 🚀 (v5 sidebar + page param)");
+    console.log("RFC-Site 前端已加载 🚀 (v7 result-body layout)");
 })();
