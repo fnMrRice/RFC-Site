@@ -1,0 +1,18 @@
+/* =====================================
+   响应式（≤768px）
+   ===================================== */
+@media (max-width: 768px) {
+    .container { padding: 16px 12px; }
+    header h1 { font-size: 1.35rem; }
+    .input-row { flex-direction: column; }
+    #submit-btn { width: 100%; }
+
+    .result-body { flex-direction: column; min-height: auto; }
+    .result-toc { width: 100%; min-width: auto; max-height: 200px; border-right: none; border-bottom: 1px solid var(--border); }
+    .result-header { flex-direction: column; gap: 10px; align-items: flex-start; }
+    .result-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+    .meta-item { white-space: normal; display: inline-block; margin-bottom: 2px; }
+    .rfc-content { font-size: 0.8rem; padding: 14px; }
+    .page-nav { gap: 8px; flex-wrap: wrap; }
+    .page-indicator { min-width: auto; font-size: 0.8rem; }
+}

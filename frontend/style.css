@@ -634,5 +634,23 @@ footer kbd {
     .page-indicator {
         min-width: auto;
         font-size: 0.8rem;
+        display: inline-block;
+        margin-bottom: 2px;
+    }
+
+    .rfc-content {
+        font-size: 0.8rem;
+        padding: 14px;
+        max-height: 60vh;
+    }
+
+    .page-nav {
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .page-indicator {
+        min-width: auto;
+        font-size: 0.8rem;
     }
 }
