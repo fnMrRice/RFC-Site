@@ -130,12 +130,12 @@
         metaBar.innerHTML = parts.join("");
     }
 
-    /** 将内容中的 [RFC nnnn] 引用转换为可点击链接 */
+    /** 将内容中的 RFC nnnn 引用转换为可点击链接，保留原文的括号 */
     function linkifyRfcReferences(text) {
         return text.replace(
-            /(RFC\s*)(\d{4,5})/gi,
+            /\[?(RFC\s*)(\d{4,5})\]?/gi,
             (match, prefix, num) => {
-                return `[<a href="/?rfc=${num}" class="rfc-link-inline" data-rfc="${num}">RFC ${num}</a>]`;
+                return `<a href="/?rfc=${num}" class="rfc-link-inline" data-rfc="${num}">RFC ${num}</a>`;
             }
         );
     }
@@ -340,9 +340,9 @@
 
     // --- 初始化 ---
 
-    // 检查 URL 参数
+    // 检查 URL 参数（支持 rfc 和 rfc-number 两种参数名）
     const urlParams = new URLSearchParams(window.location.search);
-    const urlRfc = urlParams.get("rfc");
+    const urlRfc = urlParams.get("rfc") || urlParams.get("rfc-number");
     const urlTranslate = urlParams.get("translate");
 
     if (urlRfc) {
