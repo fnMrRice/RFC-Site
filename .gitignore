@@ -6,6 +6,9 @@ dist/
 build/
 .env
 
+# Random temp files (like `d` from wrong write_to_file)
+d
+
 # Data (keep .gitkeep)
 data/db/*
 !data/db/.gitkeep
