@@ -270,7 +270,7 @@ header h1 {
     font-weight: 600;
 }
 
-/* RFC 超链接 */
+/* RFC 超链接（元数据栏） */
 .rfc-link {
     color: var(--primary);
     text-decoration: none;
@@ -280,6 +280,20 @@ header h1 {
 }
 
 .rfc-link:hover {
+    color: var(--primary-hover);
+    text-decoration: underline;
+}
+
+/* RFC 超链接（正文内联） */
+.rfc-link-inline {
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color var(--transition);
+}
+
+.rfc-link-inline:hover {
     color: var(--primary-hover);
     text-decoration: underline;
 }

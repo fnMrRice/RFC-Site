@@ -113,25 +113,31 @@
             parts.push(`<span class="meta-item">👤 ${escapeHtml(data.authors)}</span>`);
         }
 
-        // 关联 RFC（带超链接）
-        const relParts = [];
+        // 关联 RFC（每个关系独立一行）
         if (meta.obsoletes && meta.obsoletes.length > 0) {
-            relParts.push(formatRfcList(meta.obsoletes, "废弃"));
+            parts.push(`<div class="meta-row rel-row">${formatRfcList(meta.obsoletes, "废弃")}</div>`);
         }
         if (meta.obsoleted_by && meta.obsoleted_by.length > 0) {
-            relParts.push(formatRfcList(meta.obsoleted_by, "被废弃"));
+            parts.push(`<div class="meta-row rel-row">${formatRfcList(meta.obsoleted_by, "被废弃")}</div>`);
         }
         if (meta.updates && meta.updates.length > 0) {
-            relParts.push(formatRfcList(meta.updates, "更新"));
+            parts.push(`<div class="meta-row rel-row">${formatRfcList(meta.updates, "更新")}</div>`);
         }
         if (meta.updated_by && meta.updated_by.length > 0) {
-            relParts.push(formatRfcList(meta.updated_by, "被更新"));
-        }
-        if (relParts.length > 0) {
-            parts.push(`<div class="meta-row rel-row">${relParts.join(" &nbsp;|&nbsp; ")}</div>`);
+            parts.push(`<div class="meta-row rel-row">${formatRfcList(meta.updated_by, "被更新")}</div>`);
         }
 
         metaBar.innerHTML = parts.join("");
+    }
+
+    /** 将内容中的 [RFC nnnn] 引用转换为可点击链接 */
+    function linkifyRfcReferences(text) {
+        return text.replace(
+            /(RFC\s*)(\d{4,5})/gi,
+            (match, prefix, num) => {
+                return `[<a href="/?rfc=${num}" class="rfc-link-inline" data-rfc="${num}">RFC ${num}</a>]`;
+            }
+        );
     }
 
     /** 显示结果 */
@@ -143,8 +149,9 @@
         // 渲染元数据
         renderMeta(data);
 
-        // 显示内容
-        contentEl.innerHTML = `<code>${escapeHtml(data.content)}</code>`;
+        // 显示内容（链接化引用）
+        const linkedContent = linkifyRfcReferences(escapeHtml(data.content));
+        contentEl.innerHTML = `<code>${linkedContent}</code>`;
 
         // 显示结果区域
         result.classList.remove("hidden");
@@ -254,9 +261,9 @@
 
     // --- 事件绑定 ---
 
-    // 通过 meta-bar 的点击事件委托处理 RFC 链接点击
-    metaBar.addEventListener("click", function (e) {
-        const link = e.target.closest(".rfc-link");
+    // 通过事件委托处理 RFC 链接点击（元数据栏 + 正文内容）
+    function handleRfcLinkClick(e) {
+        const link = e.target.closest(".rfc-link, .rfc-link-inline");
         if (link) {
             e.preventDefault();
             const rfcNum = link.dataset.rfc;
@@ -265,7 +272,10 @@
                 form.dispatchEvent(new Event("submit"));
             }
         }
-    });
+    }
+
+    metaBar.addEventListener("click", handleRfcLinkClick);
+    contentEl.addEventListener("click", handleRfcLinkClick);
 
     /** 表单提交 */
     form.addEventListener("submit", async function (e) {
