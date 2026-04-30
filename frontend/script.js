@@ -262,6 +262,7 @@
     // --- 事件绑定 ---
 
     // 通过事件委托处理 RFC 链接点击（元数据栏 + 正文内容）
+    // 直接调用 queryRfc，避免通过 form submit 间接执行
     function handleRfcLinkClick(e) {
         const link = e.target.closest(".rfc-link, .rfc-link-inline");
         if (link) {
@@ -269,7 +270,7 @@
             const rfcNum = link.dataset.rfc;
             if (rfcNum) {
                 input.value = rfcNum;
-                form.dispatchEvent(new Event("submit"));
+                queryRfc(rfcNum, translateCheck.checked).catch(console.error);
             }
         }
     }
@@ -345,13 +346,13 @@
     const urlRfc = urlParams.get("rfc") || urlParams.get("rfc-number");
     const urlTranslate = urlParams.get("translate");
 
-    if (urlRfc) {
+    if (urlRfc && /^\d+$/.test(urlRfc)) {
         input.value = urlRfc;
         if (urlTranslate === "1") {
             translateCheck.checked = true;
         }
-        // 自动查询
-        form.dispatchEvent(new Event("submit"));
+        // 直接查询，不触发 form submit 事件（防止潜在的重加载）
+        queryRfc(urlRfc, urlTranslate === "1");
     } else {
         input.focus();
     }
